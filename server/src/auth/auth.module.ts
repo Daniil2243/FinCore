@@ -168,11 +168,13 @@ class AuthController {
   constructor(private readonly auth: AuthService, @Inject(CONFIG) private readonly config: Config) {}
 
   @Post('register')
+  @AuthRateLimit()
   async register(@Body() dto: RegisterDto, @Res({ passthrough: true }) res: Response) {
     return this.respond(res, await this.auth.register(dto));
   }
 
   @Post('login')
+  @AuthRateLimit()
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     return this.respond(res, await this.auth.login(dto));
