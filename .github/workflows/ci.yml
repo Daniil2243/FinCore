@@ -1,0 +1,91 @@
+name: FinCore CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fincore-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: fincore_test
+          POSTGRES_USER: fincore
+          POSTGRES_PASSWORD: fincore_ci_ephemeral
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fincore -d fincore_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://fincore:fincore_ci_ephemeral@localhost:5432/fincore_test
+      REDIS_URL: redis://localhost:6379
+      NODE_ENV: test
+      COOKIE_SECURE: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run prisma:generate
+      - run: npm run build
+      - run: npm run db:migrate
+      - name: Generate ephemeral JWT and webhook secrets
+        shell: bash
+        run: |
+          for name in JWT_ACCESS_SECRET JWT_REFRESH_SECRET WEBHOOK_SECRET; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - run: npm run test:unit
+      - run: npm run test:integration
+      - run: npm run test:e2e
+
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node infra/init-env.mjs
+      - run: docker compose config --quiet
+      - run: docker compose up --build --wait --wait-timeout 120
+      - name: Check frontend, API and Swagger over the reverse proxy
+        run: |
+          curl -fsS http://localhost:8080/ -o /tmp/fincore-index.html
+          grep -Fq 'FinCore' /tmp/fincore-index.html
+          curl -fsS http://localhost:8080/api/health
+          curl -fsSL http://localhost:8080/api/docs -o /tmp/fincore-swagger.html
+          grep -Fiq 'swagger' /tmp/fincore-swagger.html
+          node infra/smoke.mjs
+      - if: failure()
+        run: docker compose logs --no-color
+      - if: always()
+        run: docker compose down --volumes

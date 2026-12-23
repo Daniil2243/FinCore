@@ -1,0 +1,142 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum AccountKind {
+  CUSTOMER
+  CLEARING
+}
+
+enum TransactionType {
+  TRANSFER
+  TOPUP
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id              String      @id @default(uuid()) @db.Uuid
+  email           String      @unique @db.VarChar(254)
+  name            String      @db.VarChar(100)
+  passwordHash    String      @db.VarChar(255)
+  role            Role        @default(USER)
+  activityVersion BigInt      @default(0)
+  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
+  accounts        Account[]
+  sessions        RefreshSession[]
+  transactions    FinancialTransaction[]
+  auditLogs       AuditLog[]
+}
+
+model RefreshSession {
+  id        String    @id @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id])
+  tokenHash String    @db.Char(64)
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Account {
+  id            String      @id @default(uuid()) @db.Uuid
+  ownerId       String?     @db.Uuid
+  owner         User?       @relation(fields: [ownerId], references: [id])
+  kind          AccountKind @default(CUSTOMER)
+  name          String      @db.VarChar(80)
+  currency      String      @default("USD") @db.Char(3)
+  balanceMinor  BigInt      @default(0)
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  sent          FinancialTransaction[] @relation("SourceAccount")
+  received      FinancialTransaction[] @relation("TargetAccount")
+  entries       LedgerEntry[]
+
+  @@index([ownerId, createdAt, id])
+}
+
+model Category {
+  id           String   @id @db.VarChar(32)
+  name         String   @unique @db.VarChar(60)
+  transactions FinancialTransaction[]
+}
+
+model FinancialTransaction {
+  id                 String            @id @default(uuid()) @db.Uuid
+  actorId            String            @db.Uuid
+  actor              User              @relation(fields: [actorId], references: [id])
+  sourceAccountId    String            @db.Uuid
+  sourceAccount      Account           @relation("SourceAccount", fields: [sourceAccountId], references: [id])
+  targetAccountId    String            @db.Uuid
+  targetAccount      Account           @relation("TargetAccount", fields: [targetAccountId], references: [id])
+  amountMinor        BigInt
+  type               TransactionType
+  status             TransactionStatus
+  description        String?           @db.VarChar(180)
+  categoryId         String?           @db.VarChar(32)
+  category           Category?         @relation(fields: [categoryId], references: [id])
+  idempotencyKey     String?           @db.VarChar(128)
+  requestFingerprint String?           @db.Char(64)
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  settledAt          DateTime?         @db.Timestamptz(3)
+  entries            LedgerEntry[]
+  webhookEvents      WebhookEvent[]
+
+  @@unique([actorId, type, idempotencyKey])
+  @@index([sourceAccountId, createdAt, id])
+  @@index([targetAccountId, createdAt, id])
+  @@index([status, createdAt, id])
+  @@index([categoryId, createdAt, id])
+}
+
+model LedgerEntry {
+  id            String               @id @default(uuid()) @db.Uuid
+  transactionId String               @db.Uuid
+  transaction   FinancialTransaction @relation(fields: [transactionId], references: [id])
+  accountId     String               @db.Uuid
+  account       Account              @relation(fields: [accountId], references: [id])
+  deltaMinor    BigInt
+  createdAt     DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@unique([transactionId, accountId])
+  @@index([accountId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String?  @db.Uuid
+  actor     User?    @relation(fields: [actorId], references: [id])
+  action    String   @db.VarChar(64)
+  entityId  String?  @db.Uuid
+  metadata  Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt, id])
+  @@index([actorId, createdAt])
+}
+
+model WebhookEvent {
+  id            String               @id @db.Uuid
+  transactionId String               @db.Uuid
+  transaction   FinancialTransaction @relation(fields: [transactionId], references: [id])
+  status        TransactionStatus
+  receivedAt    DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@index([transactionId, receivedAt])
+}

@@ -1,0 +1,95 @@
+name: fincore
+
+x-api-environment: &api-environment
+  DATABASE_URL: postgresql://fincore:${POSTGRES_PASSWORD:?Run node infra/init-env.mjs first}@postgres:5432/fincore
+  REDIS_URL: redis://redis:6379
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Run node infra/init-env.mjs first}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Run node infra/init-env.mjs first}
+  WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Run node infra/init-env.mjs first}
+  HOST: 0.0.0.0
+  PORT: 3000
+  NODE_ENV: production
+  CORS_ORIGIN: http://localhost:8080
+  COOKIE_SECURE: 'false'
+  TRUST_PROXY: 'true'
+  DEMO_SEED: ${DEMO_SEED:-false}
+  DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
+  DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: fincore
+      POSTGRES_USER: fincore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run node infra/init-env.mjs first}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: migration
+    environment: *api-environment
+    command: ['sh', '-ec', 'npm run db:migrate && if [ "$${DEMO_SEED}" = "true" ]; then npm run db:seed; fi']
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: runtime
+    environment: *api-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - 'fetch("http://127.0.0.1:3000/api/health").then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))'
+      interval: 4s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - 127.0.0.1:8080:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/']
+      interval: 4s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
