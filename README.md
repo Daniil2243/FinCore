@@ -1,58 +1,48 @@
 # FinCore
 
-[English](README_EN.md) · [Подготовка к собеседованию](INTERVIEW_PREP_RU.md)
+[English](README_EN.md) · [Видео работы приложения](https://daniil2243.github.io/portfolio/work/fincore-demo.mp4) · [Запуски CI](https://github.com/Daniil2243/FinCore/actions/workflows/ci.yml)
 
-FinCore — самостоятельный портфолио-проект Даниила Унковского. Он показывает, как API финансовой платформы ведёт счета, проводит переводы, обрабатывает повторные запросы и сохраняет историю операций. Все суммы виртуальные. Пополнение проходит через встроенный симулятор платёжного провайдера.
+[![FinCore CI](https://github.com/Daniil2243/FinCore/actions/workflows/ci.yml/badge.svg)](https://github.com/Daniil2243/FinCore/actions/workflows/ci.yml)
 
-**Стек** · Node.js 22, TypeScript strict, NestJS, PostgreSQL, Prisma, Redis, React, Docker Compose, Swagger, Jest и GitHub Actions.
+FinCore — проект для портфолио с виртуальными счетами в USD. На примере перевода он показывает, как backend проверяет доступ к счетам, защищает от повторного и параллельного списания и ведёт журнал двойной записи. В интерфейсе доступны история операций, графики расходов, симуляция пополнения и административный журнал действий.
 
-## Запуск
+![Дашборд FinCore с остатками, операциями и категориями расходов](docs/media/dashboard.png)
 
-Понадобятся Node.js 22+ и Docker с Compose v2. В корне репозитория выполните:
+[Перевод](docs/media/transfer.png) · [Мобильный дашборд](docs/media/dashboard-mobile.png) · [Журнал администратора](docs/media/admin-audit.png) · [Файл видео](docs/media/fincore-demo.mp4)
+
+## Быстрый старт
+
+Понадобятся Docker с Compose v2 и Node.js 22+ для настройки локального окружения.
 
 ```sh
+git clone https://github.com/Daniil2243/FinCore.git
+cd FinCore
 node infra/init-env.mjs
 docker compose up --build --wait
 ```
 
-1. Откройте интерфейс по адресу <http://localhost:8080>.
-2. Войдите как пользователь, выберите два счёта и выполните перевод.
-3. Откройте [Swagger UI](http://localhost:8080/api/docs) или скачайте [OpenAPI JSON](http://localhost:8080/api/openapi.json).
-4. Чтобы остановить проект и сохранить данные, выполните `docker compose down`.
+Откройте [приложение](http://localhost:8080). Сервис миграций применит схему базы и добавит два пользовательских счёта с виртуальными остатками и примерами операций. Скрипт создаёт пароль базы и отдельные секреты подписи в игнорируемом `.env`. Существующий файл сохраняется.
 
-Скрипт создаёт локальный `.env` со случайными ключами и паролем PostgreSQL. Существующий файл сохраняется. Compose запускает миграции и заполняет базу при `DEMO_SEED=true`. Браузер обращается к API через Nginx по тому же origin. Только веб-порт доступен с хоста и привязан к loopback.
-
-| Роль | Email | Локальный демонстрационный пароль |
+| Роль | Email | Локальный демопароль |
 | --- | --- | --- |
 | Пользователь | `demo@fincore.test` | `FinCoreDemo2026!` |
 | Администратор | `admin@fincore.test` | `FinCoreAdmin2026!` |
 
-Эти общедоступные пароли предназначены для локальной демонстрации. Для размещения в сети нужны TLS, `COOKIE_SECURE=true`, индивидуальные секреты, закрытые PostgreSQL и Redis и частный доступ к администрированию. Для развёртывания используйте `DEMO_SEED=false` и отдельно создайте первую административную учётную запись.
-
-## Интерфейс и запись демонстрации
-
-[Демонстрация работы FinCore (MP4, 31 секунда)](docs/media/fincore-demo.mp4) показывает вход, перевод через API, запись в истории, пополнение через симулятор и аудит. Скриншоты показывают [дашборд](docs/media/dashboard.png), [мобильный дашборд](docs/media/dashboard-mobile.png), [перевод](docs/media/transfer.png) и [журнал администратора](docs/media/admin-audit.png).
-
-После запуска Compose сценарий [capture-demo.mjs](web/scripts/capture-demo.mjs) позволяет записать действия через настоящий API. В каталоге `web` установите Playwright для записи командой `npm install --no-save --package-lock=false playwright` и загрузите Chromium через `npx playwright install chromium`. Передайте `DEMO_USER_PASSWORD` в окружение и запустите `node scripts/capture-demo.mjs --record`. Используйте демонстрационные аккаунты.
+Команда `docker compose down` остановит приложение и сохранит данные в томе PostgreSQL.
 
 ## Архитектура
 
+React отвечает за дашборд и формы. Nginx отдаёт сборку frontend и перенаправляет `/api` в NestJS на том же origin. API работает с PostgreSQL через Prisma. В базе хранятся пользователи, сессии и бухгалтерский журнал. Redis используется для кеширования аналитики и ограничения частоты запросов.
+
 ```mermaid
 flowchart LR
-    Browser["Браузер"]
-    Nginx["Nginx"]
-    API["NestJS REST API"]
-    DB[("PostgreSQL")]
-    Redis[("Redis")]
-    Provider["Симулятор платёжного провайдера"]
-    Migration["Prisma migrate и demo seed"]
-    Browser -->|HTTP, same origin| Nginx
-    Nginx -->|"/api"| API
-    API -->|Prisma| DB
-    API -->|Кеш и ограничения частоты| Redis
-    API -->|Виртуальное пополнение| Provider
-    Provider -->|Подписанное событие| API
-    Migration --> DB
+    Browser["React в браузере"] --> Nginx
+    Nginx -->|"/api"| API["NestJS REST API"]
+    API --> DB[("PostgreSQL")]
+    API --> Redis[("Redis")]
+    API --> Simulator["Симулятор платежей"]
+    Simulator -->|Подписанный webhook| API
+    Migrate["Миграции Prisma и демоданные"] --> DB
 ```
 
 ```mermaid
@@ -120,50 +110,52 @@ erDiagram
     }
 ```
 
-Актуальные типы и ограничения описаны в [Prisma schema](server/prisma/schema.prisma) и [SQL-миграциях](server/prisma/migrations/).
+Ограничения базы и правила построения проводок описаны в [Prisma-схеме](server/prisma/schema.prisma) и [SQL-миграции](server/prisma/migrations/202612230001_initial/migration.sql).
 
-## Основные маршруты API
+### Переводы и пополнения
+
+- Суммы хранятся целыми числами в центах в колонках PostgreSQL `bigint`. В JSON они передаются строками.
+- Сервис проверяет владельца счёта списания и блокирует строки обоих счетов в порядке их идентификаторов. После проверки остатка одна транзакция записывает операцию, равные по сумме дебет и кредит, обновляет остатки и добавляет запись в аудит. При ошибке изменения откатываются.
+- Ключ идемпотентности привязан к пользователю. Повтор запроса с теми же параметрами возвращает сохранённую операцию. При повторе с изменёнными параметрами API отвечает `409 Conflict`.
+- Симулятор создаёт пополнение в статусе `PENDING`. Сервер проверяет HMAC-подпись с меткой времени, сохраняет идентификатор события и завершает платёж атомарно. Повтор события не создаст зачисление.
+- Пароли хешируются через scrypt. Access JWT используется в защищённых запросах, refresh JWT обновляется с ротацией в HttpOnly cookie. Роль и принадлежность счёта проверяются на сервере. Ключ кеша аналитики содержит версию операций пользователя, которая меняется при записи проводок.
+
+## Пример API
+
+При запущенном приложении откройте [Swagger UI](http://localhost:8080/api/docs) или [OpenAPI JSON](http://localhost:8080/api/openapi.json).
+
+1. Отправьте `POST /api/auth/login` с email и паролем демопользователя. Скопируйте полученный `accessToken`.
+2. Отправьте `GET /api/accounts` с заголовком `Authorization: Bearer <accessToken>`, чтобы получить идентификаторы двух счетов.
+3. Подставьте токен и идентификаторы в запрос ниже. Сумма перевода составляет 12,50 USD.
+
+```http
+POST /api/transfers HTTP/1.1
+Host: localhost:8080
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+Idempotency-Key: demo-transfer-001
+
+{
+  "sourceAccountId": "<UUID счета списания>",
+  "targetAccountId": "<UUID счета зачисления>",
+  "amountMinor": "1250",
+  "description": "Move funds to savings"
+}
+```
+
+Успешный ответ содержит идентификатор и статус `COMPLETED`. Проверьте операцию через `GET /api/transactions?status=COMPLETED&page=1&limit=10`. При повторе запроса сохраните ключ. Для отдельного перевода сгенерируйте новый.
 
 | Маршрут | Назначение |
 | --- | --- |
-| `POST /api/auth/register`, `/login`, `/refresh`, `/logout` | Регистрация и управление сессиями |
-| `GET /api/profile`, `PATCH /api/profile` | Профиль текущего пользователя |
-| `GET /api/accounts`, `POST /api/accounts` | Просмотр и открытие виртуальных счетов |
-| `POST /api/transfers` | Атомарный перевод с заголовком `Idempotency-Key` |
-| `GET /api/transactions` | История с фильтрацией, поиском и пагинацией |
-| `GET /api/categories`, `GET /api/analytics` | Категории, сводка и помесячная динамика |
-| `POST /api/payments`, `POST /api/payments/:id/simulate` | Создание и завершение пробного пополнения через симулятор |
-| `GET /api/admin/users`, `/transactions`, `/audit` | Пользователи, операции и аудит для администратора |
-| `POST /api/webhooks/payments` | Приём события платёжного провайдера |
-| `GET /api/health` | Готовность API, PostgreSQL и Redis |
+| `/api/auth/*`, `/api/profile` | Регистрация, вход, обновление и отзыв сессии, профиль |
+| `/api/accounts`, `/api/transfers` | Просмотр и открытие счетов, движение виртуальных средств |
+| `/api/transactions`, `/api/categories`, `/api/analytics` | История с фильтрами, категории и сводки по месяцам и расходам |
+| `/api/payments`, `/api/payments/:id/simulate`, `/api/webhooks/payments` | Виртуальное пополнение и обработка ответа провайдера |
+| `/api/admin/users`, `/api/admin/transactions`, `/api/admin/audit` | Административные маршруты |
+| `/api/health` | Готовность API, базы данных и Redis |
 
-Для защищённых операций передавайте `Authorization: Bearer <accessToken>`. Передавайте суммы как строки в целых центах. Например, `"1275"` означает 12,75 USD. Swagger содержит схемы запросов и ответов.
+## Проверки и ограничения
 
-## Надёжность и безопасность
+[Workflow](.github/workflows/ci.yml) запускает 29 тестов Jest. Они проверяют конкурентное списание, повтор запросов, недостаток средств, доступ к счетам, валидацию, откат и повторное событие webhook. Интеграционные и E2E-тесты используют PostgreSQL и Redis. Отдельная задача собирает и запускает Compose, проверяет доступность frontend и Swagger, а также вход демопользователя через Nginx.
 
-- Перевод, изменение обоих остатков, две бухгалтерские записи и связанные изменения выполняются в одной транзакции PostgreSQL. Одно списание и одно зачисление дают суммарное изменение журнала в ноль.
-- Одновременные запросы синхронизируются на уровне PostgreSQL. Списание проверяет доступный остаток с учётом конкуренции. Изменения при ошибке откатываются вместе.
-- Уникальная комбинация пользователя, типа операции и ключа идемпотентности связывает повтор с исходной операцией. Повтор с изменёнными параметрами отклоняется.
-- Для сессий используются короткоживущий JWT access token и ротируемый JWT refresh token в HttpOnly cookie. Роли и доступ к ресурсам проверяются в API. Пароли хранятся в виде хешей.
-- API валидирует DTO и подпись webhook. Повторная доставка события сохраняет итог операции и не создаёт повторного зачисления.
-- Redis хранит кеш аналитики и счётчики rate limiting. PostgreSQL хранит авторитетный журнал и остатки.
-
-## Тестирование
-
-См. [GitHub Actions workflow](.github/workflows/ci.yml). CI применяет миграции в PostgreSQL, запускает unit-, integration- и end-to-end-тесты с PostgreSQL и Redis, собирает Docker-образы и проверяет интерфейс, API и Swagger через Nginx.
-
-```sh
-cd server
-npm ci
-npm run prisma:generate
-npm run build
-npm run test:unit
-npm run test:integration
-npm run test:e2e
-```
-
-Для интеграционных и E2E-тестов настройте приложение на отдельную тестовую базу и Redis через переменные окружения и примените миграции командой `npm run db:migrate`. Список переменных и конфигурация проверок приведены в workflow. Тесты проверяют успешный перевод, недостаток средств, повтор, одновременные запросы, владение счётом, валидацию, авторизацию и откат.
-
-### Статус проверок
-
-Локально собраны backend и frontend. На PostgreSQL 16.16 и Redis 8.12.2 прошли все 29 тестов Jest. Из них 12 unit-, 9 integration- и 8 E2E-тестов. Миграции тестовой и демонстрационной баз, заполнение демоданными и HTTP-проверка готовности прошли. [GitHub Actions](https://github.com/Daniil2243/FinCore/actions/runs/51434874502) подтвердил запуск Docker Compose, доступность API и Swagger и вход демопользователя через Nginx.
+В проекте используются виртуальные USD и симулятор платёжного провайдера. Публично доступна видеозапись, а backend запускается локально через Compose. В этой конфигурации веб-порт привязан к loopback, а PostgreSQL и Redis находятся во внутренней сети Compose. Для размещения в сети нужны TLS, отдельные секреты и учётные записи, ограниченный доступ к административной части и отключённые демоданные.
