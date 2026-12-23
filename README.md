@@ -31,7 +31,7 @@ docker compose up --build --wait
 
 ## Интерфейс и запись демонстрации
 
-Скриншоты собранного интерфейса показывают [вход на настольном экране](docs/media/sign-in.png) и [регистрацию на мобильном](docs/media/register-mobile.png).
+[Демонстрация работы FinCore (MP4, 31 секунда)](docs/media/fincore-demo.mp4) показывает вход, перевод через API, запись в истории, пополнение через симулятор и аудит. Скриншоты показывают [дашборд](docs/media/dashboard.png), [мобильный дашборд](docs/media/dashboard-mobile.png), [перевод](docs/media/transfer.png) и [журнал администратора](docs/media/admin-audit.png).
 
 После запуска Compose сценарий [capture-demo.mjs](web/scripts/capture-demo.mjs) позволяет записать действия через настоящий API. В каталоге `web` установите Playwright для записи командой `npm install --no-save --package-lock=false playwright` и загрузите Chromium через `npx playwright install chromium`. Передайте `DEMO_USER_PASSWORD` в окружение и запустите `node scripts/capture-demo.mjs --record`. Используйте демонстрационные аккаунты.
 
@@ -166,4 +166,4 @@ npm run test:e2e
 
 ### Статус проверок
 
-Локально собраны backend и frontend. На PostgreSQL 16.16 и Redis 8.12.2 прошли все 29 тестов Jest. Из них 12 unit-, 9 integration- и 8 E2E-тестов. Миграции тестовой и демонстрационной баз, заполнение демоданными и HTTP-проверка готовности прошли. Статус проверки контейнеров доступен в [GitHub Actions](https://github.com/Daniil2243/FinCore/actions).
+Локально собраны backend и frontend. На PostgreSQL 16.16 и Redis 8.12.2 прошли все 29 тестов Jest. Из них 12 unit-, 9 integration- и 8 E2E-тестов. Миграции тестовой и демонстрационной баз, заполнение демоданными и HTTP-проверка готовности прошли. [GitHub Actions](https://github.com/Daniil2243/FinCore/actions/runs/51434874502) подтвердил запуск Docker Compose, доступность API и Swagger и вход демопользователя через Nginx.

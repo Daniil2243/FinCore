@@ -31,7 +31,7 @@ These public passwords are for the local demo. Network deployment requires TLS, 
 
 ## Interface and demo recording
 
-Screenshots of the built interface show [desktop sign-in](docs/media/sign-in.png) and [mobile registration](docs/media/register-mobile.png).
+The [FinCore demo video (MP4, 31 seconds)](docs/media/fincore-demo.mp4) shows sign-in, a transfer through the API, transaction history, a simulated top-up, and the audit log. Screenshots show the [dashboard](docs/media/dashboard.png), [mobile dashboard](docs/media/dashboard-mobile.png), [transfer](docs/media/transfer.png), and [admin audit log](docs/media/admin-audit.png).
 
 After starting Compose, [capture-demo.mjs](web/scripts/capture-demo.mjs) can record a workflow backed by the running API. From `web`, install the optional recorder with `npm install --no-save --package-lock=false playwright` and fetch Chromium with `npx playwright install chromium`. Set `DEMO_USER_PASSWORD` in the environment and run `node scripts/capture-demo.mjs --record`. Use demo accounts.
 
@@ -159,4 +159,4 @@ Use a dedicated test database and Redis instance for integration and end-to-end 
 
 ### Verification status
 
-The backend and frontend built locally. All 29 Jest tests passed with PostgreSQL 16.16 and Redis 8.12.2, including 12 unit, nine integration, and eight end-to-end tests. Migrations for the test and demo databases, demo seeding, and the live API readiness check passed. See [GitHub Actions](https://github.com/Daniil2243/FinCore/actions) for container smoke-test results.
+The backend and frontend built locally. All 29 Jest tests passed with PostgreSQL 16.16 and Redis 8.12.2, including 12 unit, nine integration, and eight end-to-end tests. Migrations for the test and demo databases, demo seeding, and the live API readiness check passed. [GitHub Actions](https://github.com/Daniil2243/FinCore/actions/runs/51434874502) verified Docker Compose startup, API and Swagger availability, and demo sign-in through Nginx.
