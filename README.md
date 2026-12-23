@@ -166,4 +166,4 @@ npm run test:e2e
 
 ### Статус проверок
 
-Локально собраны backend и frontend. Все 12 unit-тестов Jest прошли. Проверены YAML и создание `.env` с сохранением существующего файла. Интеграционные и E2E-тесты с PostgreSQL и Redis, а также полный запуск Docker Compose проверяются отдельно.
+Локально собраны backend и frontend. На PostgreSQL 16.16 и Redis 8.12.2 прошли все 29 тестов Jest. Из них 12 unit-, 9 integration- и 8 E2E-тестов. Миграции тестовой и демонстрационной баз, заполнение демоданными и HTTP-проверка готовности прошли. Статус проверки контейнеров доступен в [GitHub Actions](https://github.com/Daniil2243/FinCore/actions).

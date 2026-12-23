@@ -159,4 +159,4 @@ Use a dedicated test database and Redis instance for integration and end-to-end 
 
 ### Verification status
 
-The backend and frontend builds passed locally, along with all 12 Jest unit tests. The Compose and CI YAML parsed successfully, and the environment initializer preserved an existing `.env`. Integration and end-to-end tests with PostgreSQL and Redis and the full Docker Compose startup are tracked separately.
+The backend and frontend built locally. All 29 Jest tests passed with PostgreSQL 16.16 and Redis 8.12.2, including 12 unit, nine integration, and eight end-to-end tests. Migrations for the test and demo databases, demo seeding, and the live API readiness check passed. See [GitHub Actions](https://github.com/Daniil2243/FinCore/actions) for container smoke-test results.

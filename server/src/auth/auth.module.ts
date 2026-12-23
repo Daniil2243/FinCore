@@ -7,7 +7,7 @@ import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma, Role } from '@prisma/client';
 import type { CookieOptions, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import { Actor, AuthRequest, Principal } from '../common/http';
+import { Actor, AuthRateLimit, AuthRequest, Principal } from '../common/http';
 import { LoginDto, ProfileDto, RegisterDto } from '../common/dto';
 import { DUMMY_PASSWORD_HASH, passwordHash, passwordMatches, sha256 } from '../common/crypto';
 import { CONFIG, Config } from '../config';
@@ -231,6 +231,6 @@ class ProfileController {
   imports: [JwtModule.register({})],
   controllers: [AuthController, ProfileController],
   providers: [AuthService, AccessGuard, AdminGuard],
-  exports: [AccessGuard, AdminGuard],
+  exports: [AuthService, AccessGuard, AdminGuard],
 })
 export class AuthModule {}
